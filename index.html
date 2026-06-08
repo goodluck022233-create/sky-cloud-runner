@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Sky Cloud Runner</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #87CEEB; font-family: 'Arial Rounded MT Bold', Arial, sans-serif; }
+#gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+/* HUD */
+#hud {
+  position: fixed; top: 0; left: 0; width: 100%; padding: 12px 16px;
+  display: flex; justify-content: space-between; align-items: center;
+  pointer-events: none;
+}
+.hud-box {
+  background: rgba(255,255,255,0.75);
+  border-radius: 20px; padding: 6px 14px;
+  font-size: 18px; font-weight: bold; color: #3366cc;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+.lives-box { color: #e05050; }
+
+/* タイトル画面 */
+#titleScreen {
+  position: fixed; inset: 0;
+  background: linear-gradient(180deg, #5599FF 0%, #99DDFF 60%, #FFFFFF 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  pointer-events: all;
+}
+.title-text {
+  font-size: clamp(36px, 8vw, 80px);
+  font-weight: 900;
+  color: #FFFFFF;
+  text-shadow: 0 4px 0 #3366bb, 0 8px 16px rgba(0,0,0,0.2);
+  letter-spacing: 4px;
+  margin-bottom: 8px;
+}
+.title-sub {
+  font-size: clamp(14px, 3vw, 22px);
+  color: #e8f4ff;
+  margin-bottom: 40px;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}
+.cloud-deco {
+  font-size: clamp(60px, 12vw, 120px);
+  margin-bottom: 10px;
+  animation: float 3s ease-in-out infinite;
+}
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-16px)} }
+
+/* 広告スペース（タイトル下） */
+#adBanner {
+  width: min(320px, 90vw); height: 50px;
+  background: rgba(255,255,255,0.5);
+  border: 2px dashed rgba(100,150,255,0.5);
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  color: #8899bb; font-size: 13px;
+  margin-bottom: 30px;
+}
+
+.btn {
+  background: linear-gradient(180deg, #FFD700 0%, #FFA500 100%);
+  color: #7A3A00; font-size: clamp(18px, 4vw, 26px); font-weight: 900;
+  border: none; border-radius: 50px; padding: 14px 50px;
+  cursor: pointer; pointer-events: all;
+  box-shadow: 0 6px 0 #C07000, 0 8px 20px rgba(0,0,0,0.2);
+  transition: transform .1s, box-shadow .1s;
+  letter-spacing: 2px;
+}
+.btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #C07000; }
+.btn-blue {
+  background: linear-gradient(180deg, #66AAFF 0%, #3366CC 100%);
+  color: #fff;
+  box-shadow: 0 6px 0 #224499, 0 8px 20px rgba(0,0,0,0.2);
+}
+.btn-blue:active { box-shadow: 0 2px 0 #224499; }
+
+/* ゲームオーバー / クリア オーバーレイ */
+#overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.55);
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center;
+  pointer-events: all;
+  backdrop-filter: blur(4px);
+}
+.overlay-box {
+  background: white;
+  border-radius: 24px;
+  padding: 36px 48px;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+  max-width: 90vw;
+}
+.overlay-title { font-size: clamp(28px, 6vw, 48px); font-weight: 900; margin-bottom: 10px; }
+.overlay-score { font-size: 20px; color: #666; margin-bottom: 20px; }
+.game-over-title { color: #e03030; }
+.clear-title { color: #3399ff; }
+
+/* コンティニュー広告ボタン */
+#continueAdBtn {
+  background: linear-gradient(180deg, #22CC66 0%, #119944 100%);
+  color: #fff; font-size: 16px; font-weight: bold;
+  border: none; border-radius: 40px; padding: 10px 30px;
+  cursor: pointer; pointer-events: all;
+  box-shadow: 0 4px 0 #0A6630;
+  margin-bottom: 12px;
+  display: block;
+  width: 100%;
+}
+
+/* ステージクリア演出 */
+#stageClear {
+  position: fixed; inset: 0; pointer-events: none;
+  display: none; align-items: center; justify-content: center;
+}
+.stage-clear-text {
+  font-size: clamp(32px, 8vw, 72px); font-weight: 900;
+  color: #FFD700; text-shadow: 0 4px 0 #CC8800, 0 0 40px #FFAA00;
+  animation: popIn .5s cubic-bezier(.17,.67,.32,1.5) forwards;
+}
+@keyframes popIn { from{transform:scale(0) rotate(-10deg);opacity:0} to{transform:scale(1) rotate(0);opacity:1} }
+
+/* スマホ用バーチャルパッド */
+#vpad {
+  position: fixed; bottom: 20px; left: 20px;
+  display: none;
+  flex-direction: column;
+  gap: 0;
+  pointer-events: all;
+  user-select: none;
+}
+.vpad-row { display: flex; justify-content: flex-start; gap: 4px; margin: 2px 0; }
+.vpad-btn {
+  width: 60px; height: 60px;
+  background: rgba(255,255,255,0.6);
+  border: 3px solid rgba(255,255,255,0.9);
+  border-radius: 14px;
+  font-size: 22px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  color: #334;
+}
+.vpad-center { width: 60px; height: 60px; } /* スペーサー */
+.vpad-jump {
+  position: fixed; bottom: 30px; right: 20px;
+  width: 80px; height: 80px;
+  background: rgba(255,200,50,0.85);
+  border: 3px solid #FFD700;
+  border-radius: 50%;
+  font-size: 28px; display: none; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+}
+@media (pointer: coarse) {
+  #vpad { display: flex; }
+  .vpad-jump { display: flex; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-box" id="stageLabel">Stage 1</div>
+  <div class="hud-box" id="scoreLabel">Score: 0</div>
+  <div class="hud-box lives-box" id="livesLabel">❤️ x3</div>
+</div>
+
+<!-- タイトル画面 -->
+<div id="titleScreen">
+  <div class="cloud-deco">☁️</div>
+  <div class="title-text">Sky Cloud Runner</div>
+  <div class="title-sub">雲の上を走ってゴールを目指せ！</div>
+  <div id="adBanner">📢 広告スペース（320×50）</div>
+  <button class="btn" id="startBtn">▶ PLAY START</button>
+</div>
+
+<!-- ゲームオーバー / クリア オーバーレイ -->
+<div id="overlay">
+  <div class="overlay-box">
+    <div class="overlay-title" id="overlayTitle">GAME OVER</div>
+    <div class="overlay-score" id="overlayScore">Score: 0</div>
+    <button id="continueAdBtn">📺 広告を見てコンティニュー</button>
+    <button class="btn" id="retryBtn" style="margin-bottom:12px;width:100%">🔄 もう一度</button>
+    <button class="btn btn-blue" id="titleBtn" style="width:100%">🏠 タイトルへ</button>
+  </div>
+</div>
+
+<!-- ステージクリア演出 -->
+<div id="stageClear">
+  <div class="stage-clear-text" id="stageClearText">Stage Clear! ⭐</div>
+</div>
+
+<!-- スマホ仮想パッド -->
+<div id="vpad">
+  <div class="vpad-row">
+    <div class="vpad-center"></div>
+    <div class="vpad-btn" id="vUp">▲</div>
+  </div>
+  <div class="vpad-row">
+    <div class="vpad-btn" id="vLeft">◀</div>
+    <div class="vpad-btn" id="vDown">▼</div>
+    <div class="vpad-btn" id="vRight">▶</div>
+  </div>
+</div>
+<div class="vpad-jump" id="vJump">🌟</div>
+
+<!-- Three.js CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// =============================================================================
+// 定数・設定
+// =============================================================================
+const GRAVITY     = -0.018;   // 重力加速度
+const JUMP_FORCE  = 0.32;     // ジャンプ力
+const PLAYER_SPEED = 0.18;    // 移動速度
+const FALL_LIMIT  = -15;      // 落下判定Y座標
+
+// =============================================================================
+// ステージデータ
+// ステージを追加するには、STAGE_DATA 配列に新しいオブジェクトを追加するだけ！
+// platforms: 足場リスト
+//   x,y,z   : 中心座標
+//   w,d     : 横幅・奥行き
+//   moving  : true で往復移動
+//   speed   : 移動速度係数
+//   range   : 移動幅
+//   axis    : 移動軸 'x' or 'z'
+//   crumble : true で踏むと崩れる
+// enemies: 敵リスト (x,y,z, range, speed)
+// goal:    ゴール座標
+// wind:    風の強さ（横移動量）
+// =============================================================================
+const STAGE_DATA = [
+  // ===== Stage 1: チュートリアル =====
+  {
+    sky: { bottom: '#AAD4FF' },
+    platforms: [
+      { x:0,  y:0, z:0, w:6, d:6 },
+      { x:8,  y:0, z:0, w:5, d:5 },
+      { x:16, y:0, z:0, w:5, d:5 },
+      { x:24, y:0, z:0, w:6, d:4 },
+      { x:32, y:0, z:0, w:7, d:5 },
+      { x:40, y:0, z:0, w:6, d:6 },
+    ],
+    enemies: [],
+    goal: { x:40, y:1.5, z:0 },
+    wind: 0,
+  },
+  // ===== Stage 2: 動く雲 =====
+  {
+    sky: { bottom: '#99CCFF' },
+    platforms: [
+      { x:0,  y:0, z:0, w:5, d:5 },
+      { x:7,  y:0, z:0, w:3, d:3, moving:true, speed:0.02, range:3, axis:'x' },
+      { x:14, y:0, z:0, w:4, d:4 },
+      { x:21, y:0, z:0, w:3, d:3, moving:true, speed:0.025, range:4, axis:'z' },
+      { x:28, y:0, z:0, w:4, d:3 },
+      { x:36, y:0, z:0, w:3, d:3, moving:true, speed:0.03, range:3, axis:'x' },
+      { x:44, y:0, z:0, w:5, d:5 },
+    ],
+    enemies: [],
+    goal: { x:44, y:1.5, z:0 },
+    wind: 0,
+  },
+  // ===== Stage 3: 崩れる床・風 =====
+  {
+    sky: { bottom: '#77AADD' },
+    platforms: [
+      { x:0,  y:0, z:0, w:5, d:5 },
+      { x:7,  y:0, z:0, w:4, d:4, crumble:true },
+      { x:14, y:0, z:0, w:5, d:5 },
+      { x:21, y:0, z:0, w:3, d:3, crumble:true },
+      { x:28, y:0, z:0, w:4, d:4 },
+      { x:35, y:0, z:0, w:3, d:3, crumble:true },
+      { x:42, y:0, z:0, w:5, d:5 },
+    ],
+    enemies: [],
+    goal: { x:42, y:1.5, z:0 },
+    wind: 0.006,
+  },
+  // ===== Stage 4: 空飛ぶ敵 =====
+  {
+    sky: { bottom: '#BBAAFF' },
+    platforms: [
+      { x:0,  y:0, z:0, w:5, d:5 },
+      { x:8,  y:0, z:0, w:4, d:4 },
+      { x:16, y:0, z:0, w:3, d:3 },
+      { x:24, y:0, z:0, w:4, d:4 },
+      { x:32, y:0, z:0, w:3, d:3 },
+      { x:40, y:0, z:0, w:5, d:5 },
+    ],
+    enemies: [
+      { x:12, y:2.5, z:0, range:6, speed:0.03 },
+      { x:20, y:2.5, z:0, range:5, speed:0.04 },
+      { x:32, y:2.5, z:0, range:7, speed:0.035 },
+    ],
+    goal: { x:40, y:1.5, z:0 },
+    wind: 0.003,
+  },
+  // ===== Stage 5: 高速・複合 =====
+  {
+    sky: { bottom: '#FFAA66' },
+    platforms: [
+      { x:0,  y:0, z:0, w:4, d:4 },
+      { x:6,  y:0, z:0, w:3, d:3, moving:true, speed:0.04, range:3, axis:'x' },
+      { x:12, y:0, z:0, w:3, d:3, crumble:true },
+      { x:18, y:0, z:0, w:3, d:3, moving:true, speed:0.045, range:4, axis:'z' },
+      { x:24, y:0, z:0, w:3, d:3, crumble:true },
+      { x:30, y:0, z:0, w:4, d:4 },
+      { x:37, y:0, z:0, w:3, d:3, moving:true, speed:0.05, range:3, axis:'x' },
+      { x:44, y:0, z:0, w:5, d:5 },
+    ],
+    enemies: [
+      { x:15, y:2.5, z:0, range:5, speed:0.06 },
+      { x:28, y:2.5, z:0, range:6, speed:0.05 },
+    ],
+    goal: { x:44, y:1.5, z:0 },
+    wind: 0.007,
+  },
+];
+
+// =============================================================================
+// ゲーム状態変数
+// =============================================================================
+let gameState    = 'title'; // 'title' | 'playing' | 'gameover' | 'clear'
+let currentStage = 0;
+let score        = 0;
+let lives        = 3;
+let keys         = {};
+let vpadKeys     = {};
+
+// =============================================================================
+// Three.js 初期化
+// =============================================================================
+const canvas   = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
+
+// ウィンドウリサイズ対応
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// 環境光
+scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+// 太陽光（影あり）
+const sunLight = new THREE.DirectionalLight(0xfffaee, 1.2);
+sunLight.position.set(20, 40, 10);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+scene.add(sunLight);
+
+// =============================================================================
+// ゲームオブジェクト配列
+// =============================================================================
+let platformMeshes = []; // { mesh, data, t, crumbling, crumbleTimer, originX, originZ }
+let enemyMeshes    = []; // { mesh, data, t }
+let goalMesh       = null;
+let goalFlag       = null;
+let bgClouds       = []; // 背景装飾雲
+let starMeshes     = []; // 背景の星
+let particles      = []; // パーティクル { mesh, vel, life }
+
+// =============================================================================
+// プレイヤー
+// =============================================================================
+const playerGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+const playerMat = new THREE.MeshLambertMaterial({ color: 0xFFDD44 });
+const player    = new THREE.Mesh(playerGeo, playerMat);
+player.castShadow = true;
+scene.add(player);
+
+let playerVel   = new THREE.Vector3(0, 0, 0);
+let isOnGround  = false;
+let isAlive     = true;
+let jumpCooldown = 0;
+
+// =============================================================================
+// サウンド（Web Audio API）
+// =============================================================================
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, type, duration, vol = 0.3) {
+  try {
+    const ctx  = getAudioCtx();
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.5, ctx.currentTime + duration);
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  } catch (e) { /* サウンド非対応環境は無視 */ }
+}
+
+// 各効果音
+function sfxJump()     { playTone(440, 'sine', 0.15, 0.25); }
+function sfxLand()     { playTone(200, 'triangle', 0.08, 0.15); }
+function sfxHit()      { playTone(150, 'square', 0.2, 0.3); }
+function sfxGameOver() { playTone(300, 'sawtooth', 0.8, 0.4); }
+function sfxClear() {
+  [523, 659, 784, 1047].forEach((f, i) => {
+    setTimeout(() => playTone(f, 'sine', 0.3, 0.3), i * 100);
+  });
+}
+
+// =============================================================================
+// シーンのクリア
+// =============================================================================
+function clearScene() {
+  platformMeshes.forEach(p => scene.remove(p.mesh));
+  enemyMeshes.forEach(e => scene.remove(e.mesh));
+  if (goalMesh) scene.remove(goalMesh);
+  if (goalFlag) scene.remove(goalFlag);
+  bgClouds.forEach(c => scene.remove(c));
+  starMeshes.forEach(s => scene.remove(s));
+  particles.forEach(p => scene.remove(p.mesh));
+  platformMeshes = [];
+  enemyMeshes    = [];
+  goalMesh       = null;
+  goalFlag       = null;
+  bgClouds       = [];
+  starMeshes     = [];
+  particles      = [];
+}
+
+// =============================================================================
+// ステージ構築
+// =============================================================================
+function buildStage(index) {
+  clearScene();
+  const data = STAGE_DATA[index];
+
+  // 空の色
+  renderer.setClearColor(new THREE.Color(data.sky.bottom));
+  scene.fog = new THREE.Fog(new THREE.Color(data.sky.bottom), 60, 160);
+
+  // --- 足場（雲）を生成 ---
+  data.platforms.forEach(pd => {
+    const geo   = new THREE.BoxGeometry(pd.w, 1, pd.d);
+    const color = pd.crumble ? 0xFFAAAA : pd.moving ? 0xCCEEFF : 0xFFFFFF;
+    const mat   = new THREE.MeshLambertMaterial({ color });
+    const mesh  = new THREE.Mesh(geo, mat);
+    mesh.position.set(pd.x, pd.y - 0.5, pd.z);
+    mesh.receiveShadow = true;
+    mesh.castShadow    = true;
+    scene.add(mesh);
+    platformMeshes.push({
+      mesh,
+      data: pd,
+      t: Math.random() * Math.PI * 2,
+      crumbling: false,
+      crumbleTimer: 0,
+      originX: pd.x,
+      originZ: pd.z,
+    });
+  });
+
+  // --- 敵を生成 ---
+  (data.enemies || []).forEach(ed => {
+    const geo  = new THREE.SphereGeometry(0.5, 8, 8);
+    const mat  = new THREE.MeshLambertMaterial({ color: 0xFF4444 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(ed.x, ed.y, ed.z);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    enemyMeshes.push({ mesh, data: ed, t: 0 });
+  });
+
+  // --- ゴール（ポール＋旗） ---
+  const poleGeo  = new THREE.CylinderGeometry(0.1, 0.1, 3, 8);
+  const poleMat  = new THREE.MeshLambertMaterial({ color: 0xFFFFFF });
+  goalMesh = new THREE.Mesh(poleGeo, poleMat);
+  goalMesh.position.set(data.goal.x, data.goal.y, data.goal.z);
+  scene.add(goalMesh);
+
+  const flagGeo  = new THREE.PlaneGeometry(1.2, 0.7);
+  const flagMat  = new THREE.MeshLambertMaterial({ color: 0xFFD700, side: THREE.DoubleSide });
+  goalFlag = new THREE.Mesh(flagGeo, flagMat);
+  goalFlag.position.set(data.goal.x + 0.7, data.goal.y + 1.2, data.goal.z);
+  scene.add(goalFlag);
+
+  // --- 背景装飾雲 ---
+  for (let i = 0; i < 20; i++) {
+    const cGeo  = new THREE.SphereGeometry(2 + Math.random() * 3, 6, 6);
+    const cMat  = new THREE.MeshLambertMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.7 });
+    const cMesh = new THREE.Mesh(cGeo, cMat);
+    cMesh.position.set(
+      (Math.random() - 0.3) * 80,
+      5 + Math.random() * 20,
+      -15 - Math.random() * 30
+    );
+    cMesh.scale.set(1, 0.5, 1);
+    scene.add(cMesh);
+    bgClouds.push(cMesh);
+  }
+
+  // --- 背景の星 ---
+  for (let i = 0; i < 80; i++) {
+    const sGeo  = new THREE.SphereGeometry(0.15, 4, 4);
+    const sMat  = new THREE.MeshBasicMaterial({ color: 0xFFFFCC });
+    const sMesh = new THREE.Mesh(sGeo, sMat);
+    sMesh.position.set(
+      (Math.random() - 0.5) * 150,
+      10 + Math.random() * 40,
+      -30 - Math.random() * 50
+    );
+    scene.add(sMesh);
+    starMeshes.push(sMesh);
+  }
+
+  // プレイヤーをスタート位置にリセット
+  player.position.set(0, 1.5, 0);
+  playerVel.set(0, 0, 0);
+  isOnGround  = false;
+  isAlive     = true;
+  jumpCooldown = 0;
+}
+
+// =============================================================================
+// パーティクル
+// =============================================================================
+function spawnParticles(pos, count, colors) {
+  for (let i = 0; i < count; i++) {
+    const geo  = new THREE.SphereGeometry(0.14, 4, 4);
+    const col  = colors[Math.floor(Math.random() * colors.length)];
+    const mat  = new THREE.MeshBasicMaterial({ color: col, transparent: true });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    particles.push({
+      mesh,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 0.25,
+        Math.random() * 0.2 + 0.05,
+        (Math.random() - 0.5) * 0.25
+      ),
+      life: 1.0 + Math.random() * 0.5,
+    });
+  }
+}
+
+function spawnJumpParticles(pos) {
+  spawnParticles(pos, 10, [0xFFDD44, 0xFF9900, 0xFFFFFF]);
+}
+
+function spawnGoalParticles(pos) {
+  const rainbow = [0xFF4444, 0xFF9900, 0xFFFF00, 0x44FF44, 0x44AAFF, 0xAA44FF];
+  spawnParticles(pos, 50, rainbow);
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vel.y += GRAVITY * 0.3;
+    p.mesh.position.addScaledVector(p.vel, 1);
+    p.life -= 0.04;
+    p.mesh.material.opacity = Math.max(0, p.life);
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+    }
+  }
+}
+
+// =============================================================================
+// 衝突判定
+// =============================================================================
+function checkPlatformCollision() {
+  isOnGround = false;
+  const px = player.position.x;
+  const py = player.position.y;
+  const pz = player.position.z;
+
+  for (let i = 0; i < platformMeshes.length; i++) {
+    const pm = platformMeshes[i];
+    const pd = pm.data;
+    const mx = pm.mesh.position.x;
+    const my = pm.mesh.position.y + 0.5; // 上面 Y
+    const mz = pm.mesh.position.z;
+    const hw = pd.w / 2 + 0.05;
+    const hd = pd.d / 2 + 0.05;
+
+    // X・Z 範囲内かつ上から乗る判定
+    if (px > mx - hw && px < mx + hw && pz > mz - hd && pz < mz + hd) {
+      if (py - 0.4 < my + 0.25 && py - 0.4 > my - 0.6 && playerVel.y <= 0) {
+        player.position.y = my + 0.4;
+        playerVel.y       = 0;
+        if (!isOnGround) sfxLand();
+        isOnGround = true;
+
+        // 崩れる床：乗ったらカウントダウン開始
+        if (pd.crumble && !pm.crumbling) {
+          pm.crumbling    = true;
+          pm.crumbleTimer = 1.5;
+        }
+      }
+    }
+  }
+}
+
+function checkEnemyCollision() {
+  for (const em of enemyMeshes) {
+    if (player.position.distanceTo(em.mesh.position) < 1.1) {
+      takeDamage();
+      return;
+    }
+  }
+}
+
+function checkGoalCollision() {
+  return goalMesh && player.position.distanceTo(goalMesh.position) < 2.0;
+}
+
+// =============================================================================
+// ダメージ処理
+// =============================================================================
+function takeDamage() {
+  if (!isAlive) return;
+  sfxHit();
+  lives--;
+  updateHUD();
+  if (lives <= 0) {
+    triggerGameOver();
+  } else {
+    // スタート位置に戻す
+    player.position.set(0, 1.5, 0);
+    playerVel.set(0, 0, 0);
+  }
+}
+
+// =============================================================================
+// ゲームオーバー
+// =============================================================================
+function triggerGameOver() {
+  isAlive    = false;
+  gameState  = 'gameover';
+  sfxGameOver();
+  document.getElementById('overlayTitle').textContent  = 'GAME OVER 😢';
+  document.getElementById('overlayTitle').className    = 'overlay-title game-over-title';
+  document.getElementById('overlayScore').textContent  = `Score: ${score}`;
+  document.getElementById('continueAdBtn').style.display = 'block';
+  document.getElementById('overlay').style.display    = 'flex';
+}
+
+// =============================================================================
+// ステージクリア
+// =============================================================================
+function triggerStageClear() {
+  if (gameState !== 'playing') return;
+  gameState = 'clear';
+  sfxClear();
+  spawnGoalParticles(player.position.clone());
+  score += 1000 + (currentStage + 1) * 500;
+  updateHUD();
+
+  // クリアテキスト表示
+  const clearDiv  = document.getElementById('stageClear');
+  const clearText = document.getElementById('stageClearText');
+  clearDiv.style.display = 'flex';
+  clearText.textContent  = `Stage ${currentStage + 1} Clear! ⭐`;
+  clearText.style.animation = 'none';
+  void clearText.offsetWidth; // reflow でアニメーションリセット
+  clearText.style.animation = 'popIn .5s cubic-bezier(.17,.67,.32,1.5) forwards';
+
+  setTimeout(() => {
+    clearDiv.style.display = 'none';
+    currentStage++;
+
+    if (currentStage >= STAGE_DATA.length) {
+      // 全ステージクリア！
+      document.getElementById('overlayTitle').textContent  = '🎉 ALL CLEAR! 🎉';
+      document.getElementById('overlayTitle').className    = 'overlay-title clear-title';
+      document.getElementById('overlayScore').textContent  = `Final Score: ${score}`;
+      document.getElementById('continueAdBtn').style.display = 'none';
+      document.getElementById('overlay').style.display    = 'flex';
+    } else {
+      buildStage(currentStage);
+      updateHUD();
+      gameState = 'playing';
+    }
+  }, 2500);
+}
+
+// =============================================================================
+// HUD 更新
+// =============================================================================
+function updateHUD() {
+  document.getElementById('stageLabel').textContent = `Stage ${currentStage + 1}`;
+  document.getElementById('scoreLabel').textContent = `Score: ${score}`;
+  document.getElementById('livesLabel').textContent = `❤️ x${lives}`;
+}
+
+// =============================================================================
+// キーボード入力
+// =============================================================================
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    doJump();
+  }
+}, { passive: false });
+
+document.addEventListener('keyup', e => {
+  keys[e.code] = false;
+});
+
+// ジャンプ処理（キーボード・バーチャルパッド共通）
+function doJump() {
+  if (isOnGround && jumpCooldown <= 0 && isAlive && gameState === 'playing') {
+    playerVel.y  = JUMP_FORCE;
+    isOnGround   = false;
+    jumpCooldown = 10;
+    sfxJump();
+    spawnJumpParticles(player.position.clone());
+  }
+}
+
+// =============================================================================
+// 仮想パッド（スマホ）
+// =============================================================================
+function setupVpad() {
+  const map = {
+    vUp:    'ArrowUp',
+    vDown:  'ArrowDown',
+    vLeft:  'ArrowLeft',
+    vRight: 'ArrowRight',
+  };
+  Object.entries(map).forEach(([id, code]) => {
+    const el = document.getElementById(id);
+    el.addEventListener('touchstart', e => { vpadKeys[code] = true;  e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchend',   e => { vpadKeys[code] = false; e.preventDefault(); }, { passive: false });
+    el.addEventListener('mousedown',  () => vpadKeys[code] = true);
+    el.addEventListener('mouseup',    () => vpadKeys[code] = false);
+  });
+
+  const jumpBtn = document.getElementById('vJump');
+  jumpBtn.addEventListener('touchstart', e => { doJump(); e.preventDefault(); }, { passive: false });
+  jumpBtn.addEventListener('mousedown',  () => doJump());
+}
+
+// =============================================================================
+// プレイヤー更新
+// =============================================================================
+function updatePlayer() {
+  if (!isAlive) return;
+
+  const wind = (STAGE_DATA[currentStage] || STAGE_DATA[0]).wind || 0;
+
+  // 入力取得
+  const right = keys['ArrowRight'] || vpadKeys['ArrowRight'];
+  const left  = keys['ArrowLeft']  || vpadKeys['ArrowLeft'];
+  const down  = keys['ArrowDown']  || vpadKeys['ArrowDown'];
+  const up    = keys['ArrowUp']    || vpadKeys['ArrowUp'];
+  const moveX = right ? 1 : left ? -1 : 0;
+  const moveZ = down  ? 1 : up   ? -1 : 0;
+
+  // 移動（風も加算）
+  player.position.x += moveX * PLAYER_SPEED + wind;
+  player.position.z += moveZ * PLAYER_SPEED;
+
+  // 重力・ジャンプ
+  playerVel.y += GRAVITY;
+  player.position.y += playerVel.y;
+  if (jumpCooldown > 0) jumpCooldown--;
+
+  // 衝突
+  checkPlatformCollision();
+  checkEnemyCollision();
+
+  // 落下死
+  if (player.position.y < FALL_LIMIT) {
+    takeDamage();
+    if (isAlive) {
+      player.position.set(0, 1.5, 0);
+      playerVel.set(0, 0, 0);
+    }
+  }
+
+  // スコア更新（前進量ベース）
+  const progScore = Math.floor(player.position.x * 10) + currentStage * 500;
+  if (progScore > score) { score = progScore; updateHUD(); }
+
+  // ゴール到達
+  if (checkGoalCollision()) triggerStageClear();
+
+  // 向き更新
+  if (moveX !== 0 || moveZ !== 0) {
+    player.rotation.y = Math.atan2(moveX, moveZ);
+  }
+}
+
+// =============================================================================
+// プラットフォーム更新
+// =============================================================================
+function updatePlatforms(delta) {
+  for (let i = platformMeshes.length - 1; i >= 0; i--) {
+    const pm = platformMeshes[i];
+    const pd = pm.data;
+    pm.t += delta;
+
+    // 動く雲：sin 波で往復
+    if (pd.moving) {
+      const offset = Math.sin(pm.t * pd.speed * 60) * (pd.range || 3);
+      if (pd.axis === 'x') pm.mesh.position.x = pm.originX + offset;
+      else                 pm.mesh.position.z = pm.originZ + offset;
+    }
+
+    // 崩れる床：タイマーカウントダウン
+    if (pm.crumbling) {
+      pm.crumbleTimer -= delta;
+      const ratio = Math.max(0, pm.crumbleTimer / 1.5);
+      pm.mesh.material.color.setRGB(1, ratio * 0.5, ratio * 0.5);
+      pm.mesh.position.y = (pd.y - 0.5) - (1 - ratio) * 0.8;
+      if (pm.crumbleTimer <= 0) {
+        scene.remove(pm.mesh);
+        platformMeshes.splice(i, 1);
+      }
+    }
+  }
+}
+
+// =============================================================================
+// 敵更新
+// =============================================================================
+function updateEnemies(delta) {
+  enemyMeshes.forEach(em => {
+    em.t += delta;
+    em.mesh.position.x = em.data.x + Math.sin(em.t * em.data.speed * 60) * (em.data.range || 5);
+    em.mesh.rotation.y += 0.05;
+  });
+}
+
+// =============================================================================
+// 背景アニメーション
+// =============================================================================
+let bgTime = 0;
+function updateBackground(delta) {
+  bgTime += delta;
+
+  // 背景雲がゆっくり流れる
+  bgClouds.forEach((c, i) => {
+    c.position.x += 0.008;
+    if (c.position.x > 80) c.position.x = -60;
+    c.position.y += Math.sin(bgTime + i) * 0.002;
+  });
+
+  // 星が点滅
+  starMeshes.forEach((s, i) => {
+    s.material.opacity     = 0.5 + Math.sin(bgTime * 3 + i * 1.3) * 0.5;
+    s.material.transparent = true;
+  });
+
+  // ゴール旗が回転
+  if (goalFlag) goalFlag.rotation.y += 0.03;
+}
+
+// =============================================================================
+// カメラ追従
+// =============================================================================
+function updateCamera() {
+  const target = new THREE.Vector3(
+    player.position.x,
+    player.position.y + 4,
+    player.position.z + 12
+  );
+  camera.position.lerp(target, 0.1);
+  camera.lookAt(player.position.x, player.position.y, player.position.z);
+}
+
+// =============================================================================
+// メインループ
+// =============================================================================
+let lastTime = 0;
+function animate(nowMs) {
+  requestAnimationFrame(animate);
+  const delta = Math.min((nowMs - lastTime) / 1000, 0.05);
+  lastTime = nowMs;
+
+  if (gameState === 'playing') {
+    updatePlayer();
+    updatePlatforms(delta);
+    updateEnemies(delta);
+    updateBackground(delta);
+    updateCamera();
+    updateParticles();
+  }
+
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+// =============================================================================
+// UI ボタン
+// =============================================================================
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('titleScreen').style.display = 'none';
+  currentStage = 0;
+  score  = 0;
+  lives  = 3;
+  buildStage(0);
+  updateHUD();
+  gameState = 'playing';
+});
+
+document.getElementById('retryBtn').addEventListener('click', () => {
+  document.getElementById('overlay').style.display = 'none';
+  score  = 0;
+  lives  = 3;
+  currentStage = 0;
+  buildStage(0);
+  updateHUD();
+  gameState = 'playing';
+});
+
+document.getElementById('titleBtn').addEventListener('click', () => {
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('titleScreen').style.display = 'flex';
+  gameState = 'title';
+});
+
+// コンティニュー（動画広告後復活）
+document.getElementById('continueAdBtn').addEventListener('click', () => {
+  // ここに動画広告 SDK の呼び出しを追加
+  // 例: adSdk.showRewardedAd(() => { continueGame(); });
+  alert('📺 ここに動画広告を表示します\n広告 SDK 連携後にコンティニュー可能になります。');
+  document.getElementById('overlay').style.display = 'none';
+  lives = 1;
+  buildStage(currentStage);
+  updateHUD();
+  gameState = 'playing';
+});
+
+// 仮想パッドのセットアップ
+setupVpad();
+</script>
+</body>
+</html>
